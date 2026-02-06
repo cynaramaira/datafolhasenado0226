@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Datafolha Senado PE 2026 - Animado</title>
+    <style>
+        /* RESET */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            width: 100vw; height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            background-color: #222;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* MOLDURA 600x600 (TEMA LARANJA JAMILDO) */
+        .app-frame {
+            width: 600px; height: 600px;
+            position: relative;
+            background: linear-gradient(135deg, #f83d03 0%, #e65100 50%, #bf360c 100%);
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column;
+            color: white;
+        }
+
+        /* CANVAS DE FUNDO (PARTÍCULAS) */
+        #canvas-bg {
+            position: absolute; top: 0; left: 0;
+            width: 600px; height: 600px;
+            z-index: 1; pointer-events: none;
+        }
+
+        .content-layer {
+            position: relative; z-index: 10;
+            width: 100%; height: 100%;
+            padding: 15px;
+            display: flex; flex-direction: column;
+        }
+
+        /* HEADER */
+        .header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 5px; padding-bottom: 5px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .logo img {
+            height: 30px;
+            filter: brightness(0) invert(1);
+        }
+
+        .header-text { text-align: right; }
+        .header-text h1 { font-size: 14px; font-weight: 800; text-transform: uppercase; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .header-text p { font-size: 10px; opacity: 0.9; }
+
+        /* STATUS BAR */
+        .status-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(2, 71, 150, 0.4); /* Azul Jamildo translúcido */
+            padding: 6px 12px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .current-view { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        /* PISTA DE CORRIDA */
+        .track-container {
+            flex: 1; position: relative;
+            display: flex; flex-direction: column; justify-content: space-evenly;
+            background: rgba(255,255,255,0.1); /* Vidro leve */
+            border-radius: 12px;
+            padding: 5px 0;
+            margin-bottom: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(5px);
+        }
+
+        .finish-line {
+            position: absolute; right: 35px; top: 5px; bottom: 5px;
+            width: 2px;
+            background: repeating-linear-gradient(0deg, rgba(255,255,255,0.5), rgba(255,255,255,0.5) 4px, transparent 4px, transparent 8px);
+            z-index: 0;
+        }
+
+        /* CORREDORES (HEIGHT MENOR PARA CABER 10) */
+        .lane {
+            position: relative; width: 100%; height: 32px;
+            display: flex; align-items: center;
+            border-bottom: 1px dashed rgba(255,255,255,0.05);
+        }
+
+        .runner {
+            position: absolute; left: 10px;
+            display: flex; align-items: center; gap: 6px;
+            transition: left 1.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s;
+            z-index: 2;
+        }
+
+        /* ANIMAÇÃO DE PULO (CORRIDA) */
+        .runner.running .icon-box {
+            animation: bounce 0.3s ease-in-out infinite alternate;
+        }
+
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-3px); }
+        }
+
+        .runner.disabled {
+            opacity: 0.15; filter: grayscale(1);
+        }
+
+        .icon-box {
+            width: 26px; height: 26px;
+            border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 16px;
+            background: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            position: relative;
+        }
+
+        /* CORES DOS BONEQUINHOS */
+        .c-marilia .icon-box { background: #e91e63; color: white; } /* Solidariedade (Rosa/Laranja) */
+        .c-humberto .icon-box { background: #d32f2f; color: white; } /* PT (Vermelho) */
+        .c-miguel .icon-box { background: #0288d1; color: white; } /* UB (Azul Claro) */
+        .c-eduardo .icon-box { background: #1565c0; color: white; } /* PP (Azul Escuro) */
+        .c-armando .icon-box { background: #7b1fa2; color: white; } /* Podemos (Roxo) */
+        .c-gilson .icon-box { background: #1b5e20; color: white; } /* PL (Verde Escuro) */
+        .c-anderson .icon-box { background: #2e7d32; color: white; } /* PL (Verde) */
+        .c-silvio .icon-box { background: #ff8f00; color: white; } /* Republicanos (Laranja/Amarelo) */
+        .c-jo .icon-box { background: #fbc02d; color: black; } /* PSOL (Amarelo) */
+        .c-dueire .icon-box { background: #4caf50; color: white; } /* MDB (Verde) */
+
+
+        .info { display: flex; align-items: center; gap: 5px; }
+        
+        .name {
+            font-size: 10px; font-weight: 700;
+            color: rgba(255,255,255,0.9);
+            text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+            white-space: nowrap;
+            background: rgba(0,0,0,0.3);
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+
+        .percent {
+            font-size: 13px; font-weight: 900;
+            color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        /* CONTROLES */
+        .controls-area { display: flex; flex-direction: column; gap: 6px; }
+
+        .main-toggles { display: flex; gap: 8px; }
+
+        .btn {
+            flex: 1; padding: 8px;
+            border: none; border-radius: 20px;
+            font-size: 10px; font-weight: 800; text-transform: uppercase;
+            cursor: pointer; transition: all 0.2s;
+            background: #024796; color: white; /* Azul Jamildo */
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0,0,0,0.3); }
+        .btn.active { background: white; color: #024796; }
+
+        .scenario-toggles {
+            display: flex; gap: 4px;
+            height: 0; opacity: 0; overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .scenario-toggles.visible { height: 30px; opacity: 1; }
+
+        .btn-sm {
+            flex: 1; padding: 0;
+            font-size: 9px; font-weight: 600;
+            background: rgba(255,255,255,0.2);
+            border-radius: 15px; color: white;
+            border: 1px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+        }
+        
+        .btn-sm.active { background: #fff; color: #f83d03; font-weight: 800; }
+
+        /* EFEITO DE POEIRA */
+        .dust-particle {
+            position: absolute; width: 3px; height: 3px;
+            background: rgba(255,255,255,0.6);
+            border-radius: 50%; pointer-events: none;
+            animation: dustFloat 0.8s ease-out forwards;
+            z-index: 1;
+        }
+
+        @keyframes dustFloat {
+            0% { opacity: 1; transform: translate(0, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-15px, -5px) scale(0); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="app-frame">
+        <canvas id="canvas-bg"></canvas>
+
+        <div class="content-layer">
+            
+            <div class="header">
+                <div class="logo">
+                    <img src="https://jamildo.com/media/uploads/logojamildo.png" alt="Jamildo">
+                </div>
+                <div class="header-text">
+                    <h1>Corrida ao Senado PE</h1>
+                    <p>Pesquisa Datafolha 2026</p>
+                </div>
+            </div>
+
+            <div class="status-bar">
+                <span class="current-view" id="view-label">COMPARATIVO: OUT/25 vs FEV/26</span>
+                <span style="font-size: 9px; opacity: 0.9; background: rgba(255,255,255,0.2); padding: 2px 5px; border-radius: 4px;">2 VAGAS</span>
+            </div>
+
+            <div class="track-container" id="track">
+                <div class="finish-line"></div>
+                <!-- JS Preenche aqui -->
+            </div>
+
+            <div class="controls-area">
+                <div class="main-toggles">
+                    <button class="btn active" id="btn-compare" onclick="setMode('compare')">Comparar Out/Fev</button>
+                    <button class="btn" id="btn-scenarios" onclick="setMode('scenarios')">Cenários Fev/26</button>
+                </div>
+
+                <div class="scenario-toggles" id="sub-controls">
+                    <button class="btn-sm active" onclick="switchScenario(1)">Cenário 1</button>
+                    <button class="btn-sm" onclick="switchScenario(2)">Cenário 2</button>
+                    <button class="btn-sm" onclick="switchScenario(3)">Cenário 3</button>
+                    <button class="btn-sm" onclick="switchScenario(4)">Cenário 4</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- 1. DADOS ---
+        const candidates = [
+            { id: 'marilia', name: 'Marília Arraes', color: 'c-marilia' },
+            { id: 'humberto', name: 'Humberto Costa', color: 'c-humberto' },
+            { id: 'miguel', name: 'Miguel Coelho', color: 'c-miguel' },
+            { id: 'eduardo', name: 'Eduardo da Fonte', color: 'c-eduardo' },
+            { id: 'armando', name: 'Armando Monteiro', color: 'c-armando' },
+            { id: 'gilson', name: 'Gilson Machado', color: 'c-gilson' },
+            { id: 'anderson', name: 'Anderson Ferreira', color: 'c-anderson' },
+            { id: 'silvio', name: 'Silvio Costa F.', color: 'c-silvio' },
+            { id: 'jo', name: 'Jô Cavalcanti', color: 'c-jo' },
+            { id: 'dueire', name: 'Fernando Dueire', color: 'c-dueire' }
+        ];
+
+        const data = {
+            oct: {
+                marilia: 39, humberto: 26, miguel: 19, eduardo: 18, 
+                armando: 12, gilson: 12, anderson: 10, silvio: 9, jo: 4, dueire: 3
+            },
+            feb: {
+                1: { marilia: 36, humberto: 24, miguel: 18, eduardo: 18, armando: 12, gilson: 11, anderson: 11, silvio: 10, jo: 3, dueire: 2 },
+                2: { marilia: 40, humberto: 25, miguel: 22, eduardo: 20, armando: 14, anderson: 13, jo: 4, dueire: 3, gilson: 0, silvio: 0 },
+                3: { marilia: 41, humberto: 26, eduardo: 22, armando: 16, gilson: 13, silvio: 13, jo: 4, dueire: 3, miguel: 0, anderson: 0 },
+                4: { marilia: 39, humberto: 26, miguel: 22, eduardo: 21, anderson: 16, silvio: 12, jo: 4, armando: 0, gilson: 0, dueire: 0 }
+            }
+        };
+
+        let currentMode = 'compare';
+        let isFebInCompare = false;
+        let activeScenario = 1;
+
+        // --- 2. CANVAS BACKGROUND ---
+        const canvas = document.getElementById('canvas-bg');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 600; canvas.height = 600;
+        
+        const particles = Array.from({length: 60}, () => ({
+            x: Math.random() * 600,
+            y: Math.random() * 600,
+            r: Math.random() * 2,
+            speed: Math.random() * 0.5 + 0.2
+        }));
+
+        function animateBg() {
+            ctx.clearRect(0, 0, 600, 600);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'; // Partículas brancas suaves
+            particles.forEach(p => {
+                p.y -= p.speed;
+                if(p.y < 0) p.y = 600;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+            });
+            requestAnimationFrame(animateBg);
+        }
+        animateBg();
+
+        // --- 3. LÓGICA DA CORRIDA ---
+        function initTrack() {
+            const track = document.getElementById('track');
+            // Mantem a finish line
+            track.innerHTML = '<div class="finish-line"></div>';
+
+            candidates.forEach(c => {
+                const lane = document.createElement('div');
+                lane.className = 'lane';
+                lane.innerHTML = `
+                    <div class="runner ${c.color}" id="runner-${c.id}">
+                        <div class="icon-box">🏃</div>
+                        <div class="info">
+                            <span class="name">${c.name}</span>
+                            <span class="percent" id="val-${c.id}">0%</span>
+                        </div>
+                    </div>
+                `;
+                track.appendChild(lane);
+            });
+        }
+
+        function createDust(runner) {
+            if(runner.classList.contains('disabled')) return;
+            const container = document.querySelector('.app-frame');
+            const rect = runner.querySelector('.icon-box').getBoundingClientRect();
+            const frameRect = container.getBoundingClientRect();
+
+            for (let i = 0; i < 3; i++) {
+                const dust = document.createElement('div');
+                dust.className = 'dust-particle';
+                // Posição relativa à moldura
+                dust.style.left = (rect.left - frameRect.left + 5) + 'px';
+                dust.style.top = (rect.top - frameRect.top + 20) + 'px';
+                container.appendChild(dust);
+                setTimeout(() => dust.remove(), 800);
+            }
+        }
+
+        function updateChart() {
+            let targetData = {};
+            const label = document.getElementById('view-label');
+            const btnCompare = document.getElementById('btn-compare');
+
+            if (currentMode === 'compare') {
+                if (isFebInCompare) {
+                    targetData = data.feb[1];
+                    label.innerText = "DADOS: FEV/2026 (CENÁRIO GERAL)";
+                    btnCompare.innerText = "VOLTAR P/ OUTUBRO 2025";
+                    btnCompare.style.background = "white";
+                    btnCompare.style.color = "#024796";
+                } else {
+                    targetData = data.oct;
+                    label.innerText = "DADOS: OUTUBRO 2025 (CENÁRIO GERAL)";
+                    btnCompare.innerText = "ATUALIZAR P/ FEV 2026";
+                    btnCompare.style.background = "#024796"; 
+                    btnCompare.style.color = "white";
+                }
+            } else {
+                targetData = data.feb[activeScenario];
+                let desc = "";
+                if(activeScenario===1) desc="TODOS";
+                if(activeScenario===2) desc="SEM GILSON/SILVIO";
+                if(activeScenario===3) desc="SEM MIGUEL/ANDERSON";
+                if(activeScenario===4) desc="SEM ARMANDO/GILSON";
+                label.innerText = `CENÁRIO ${activeScenario}: ${desc}`;
+            }
+
+            candidates.forEach(c => {
+                const el = document.getElementById(`runner-${c.id}`);
+                const valEl = document.getElementById(`val-${c.id}`);
+                const value = targetData[c.id] || 0;
+
+                // Animação de corrida
+                el.classList.add('running');
+                // Remove animação depois que chegar
+                setTimeout(() => el.classList.remove('running'), 1500);
+
+                // Criar poeira durante o movimento
+                let dustInterval = setInterval(() => createDust(el), 300);
+                setTimeout(() => clearInterval(dustInterval), 1400);
+
+                // Movimento (Escala ajustada para caber 45% na tela)
+                const px = 10 + (value * 9.5); 
+                el.style.left = `${px}px`;
+
+                // Contador numérico
+                animateValue(valEl, parseInt(valEl.innerText), value, 1000);
+
+                if (value === 0) el.classList.add('disabled');
+                else el.classList.remove('disabled');
+            });
+        }
+
+        function animateValue(obj, start, end, duration) {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                obj.innerText = Math.floor(progress * (end - start) + start) + "%";
+                if (progress < 1) window.requestAnimationFrame(step);
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        // Funções de Controle
+        function setMode(mode) {
+            currentMode = mode;
+            const sub = document.getElementById('sub-controls');
+            const bCmp = document.getElementById('btn-compare');
+            const bScn = document.getElementById('btn-scenarios');
+
+            if (mode === 'compare') {
+                sub.classList.remove('visible');
+                bCmp.classList.add('active');
+                bScn.classList.remove('active');
+                isFebInCompare = !isFebInCompare; // Toggle
+            } else {
+                sub.classList.add('visible');
+                bCmp.classList.remove('active');
+                bCmp.innerText = "Comparar Out/Fev";
+                bCmp.style.background = "#024796"; bCmp.style.color = "white";
+                bScn.classList.add('active');
+            }
+            updateChart();
+        }
+
+        function switchScenario(num) {
+            activeScenario = num;
+            document.querySelectorAll('.scenario-toggles .btn-sm').forEach((b, i) => {
+                if(i+1 === num) b.classList.add('active');
+                else b.classList.remove('active');
+            });
+            updateChart();
+        }
+
+        // Init
+        initTrack();
+        setTimeout(updateChart, 100);
+
+    </script>
+</body>
+</html>
